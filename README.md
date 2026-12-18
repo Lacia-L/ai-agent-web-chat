@@ -1,6 +1,11 @@
 # ai-agent-web-chat
 
+> 在线使用（口令保护）：https://fcn3bgnq6lak.doubao.link/app/app_17m7mk8jnbn
+>
+> 源码私有，仅个人使用。
+
 一个原生可运行的 Node.js 网页 AI 聊天项目：**对话流式输出 + 生图直出**，API Key 只走服务端转发。
+ 网页 AI 聊天项目：**对话流式输出 + 生图直出**，API Key 只走服务端转发。
 
 ## 特点
 
