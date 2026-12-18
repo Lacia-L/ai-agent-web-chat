@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>ChatOne · AI 对话</title>
+<title>C 的专属 AI 助手</title>
 <style>
   :root{
     --bg:#0a0a0c;
@@ -87,7 +87,7 @@
     display:flex;flex-direction:column;min-width:0;
   }
   .sb-head{padding:14px 14px 10px;display:flex;align-items:center;gap:8px}
-  .logo{display:flex;align-items:center;gap:8px;font-weight:650;font-size:14.5px;letter-spacing:.2px}
+  .logo{display:flex;align-items:center;gap:8px;font-weight:650;font-size:13.5px;letter-spacing:0;line-height:1.25}
   .logo-mark{
     width:26px;height:26px;border-radius:8px;
     background:linear-gradient(135deg,var(--brand),var(--brand-2));
@@ -342,7 +342,7 @@
   <!-- ===== 侧边栏 ===== -->
   <aside class="sidebar" id="sidebar">
     <div class="sb-head">
-      <div class="logo"><span class="logo-mark">C</span> ChatOne</div>
+      <div class="logo"><span class="logo-mark">C</span> C 的专属 AI 助手</div>
     </div>
     <button class="btn-new" id="btnNew"><span class="plus">＋</span> 新建对话</button>
     <div class="sb-label">对话记录</div>
@@ -377,7 +377,7 @@
 
     <div class="composer-wrap">
       <div class="composer">
-        <textarea id="input" rows="1" placeholder="给 ChatOne 发送消息…"></textarea>
+        <textarea id="input" rows="1" placeholder="给 C 的专属 AI 助手发送消息…"></textarea>
         <button class="send" id="btnSend" title="发送">↑</button>
       </div>
       <div class="hint">Enter 发送 · Shift + Enter 换行 · Key 仅保存在本机浏览器</div>
@@ -752,7 +752,7 @@
     var ok = !!(state.cfg.baseUrl && state.cfg.apiKey);
     el.pip.className = 'pip' + (ok ? ' on' : '');
     el.keyText.textContent = ok ? '已配置 · ' + (state.cfg.apiKey.slice(0,3) + '••••' + state.cfg.apiKey.slice(-4)) : '未配置 Key';
-    el.input.placeholder = isImageModel(state.cfg.model) ? '描述你想生成的画面…' : '给 ChatOne 发送消息…';
+    el.input.placeholder = isImageModel(state.cfg.model) ? '描述你想生成的画面…' : '给 C 的专属 AI 助手发送消息…';
   }
 
   var pkKeyword = '';
