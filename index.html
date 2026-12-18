@@ -237,7 +237,11 @@
   @keyframes bounce{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
 
   /* 输入区 */
-  .composer-wrap{padding:8px 22px 16px;background:linear-gradient(to top,var(--bg) 60%,transparent)}
+  .brand-pill{font-size:13px;font-weight:600;color:var(--text);letter-spacing:.2px}
+  .composer-wrap{padding:8px 22px 16px;background:linear-gradient(to top,var(--bg) 60%,transparent);position:relative}
+  .model-bar{max-width:820px;margin:0 auto 8px;display:flex;justify-content:flex-start}
+  .model-bar .model-pill{max-width:100%}
+  .model-pill .car{margin-left:2px;color:var(--muted-2);flex:0 0 auto}
   .composer{
     max-width:820px;margin:0 auto;background:var(--card);border:1px solid var(--line);
     border-radius:24px;padding:10px 10px 10px 16px;display:flex;align-items:flex-end;gap:10px;
@@ -310,9 +314,10 @@
 
   /* 模型选择浮层 */
   .picker{
-    position:absolute;top:50px;left:16px;width:300px;max-height:60vh;overflow-y:auto;
+    position:absolute;bottom:76px;left:50%;transform:translateX(-50%);
+    width:min(420px,100%);max-height:52vh;overflow-y:auto;
     background:var(--bg-2);border:1px solid var(--line);border-radius:14px;padding:8px;
-    z-index:30;display:none;box-shadow:0 18px 50px rgba(0,0,0,.6);
+    z-index:30;display:none;box-shadow:0 -10px 50px rgba(0,0,0,.55);
   }
   .picker.show{display:block}
   .pk-search{padding:4px 4px 8px;position:sticky;top:0;background:var(--bg-2);z-index:2}
@@ -351,7 +356,6 @@
     .composer-wrap{padding:8px 12px 12px}
     .hint{display:none}
     .msg .av{flex:0 0 26px;width:26px;height:26px}
-    .picker{left:12px;right:12px;width:auto}
   }
 </style>
 </head>
@@ -378,11 +382,7 @@
   <main class="main">
     <header class="topbar">
       <button class="icon-btn" id="btnMenu">☰</button>
-      <button class="model-pill" id="modelPill">
-        <span class="nm" id="modelName">gpt-4o-mini</span>
-        <span class="badge" id="modelBadge">对话</span>
-        <span style="color:var(--muted-2)">▾</span>
-      </button>
+      <div class="brand-pill">C 的专属 AI 助手</div>
       <div class="spacer"></div>
       <div class="top-actions">
         <button class="icon-btn" id="btnTheme" title="主题">🌙</button>
@@ -390,11 +390,17 @@
       </div>
     </header>
 
-    <div class="picker" id="picker"></div>
-
     <div class="stream" id="stream"></div>
 
     <div class="composer-wrap">
+      <div class="model-bar">
+        <button class="model-pill" id="modelPill">
+          <span class="nm" id="modelName">gpt-4o-mini</span>
+          <span class="badge" id="modelBadge">对话</span>
+          <span class="car">▾</span>
+        </button>
+      </div>
+      <div class="picker" id="picker"></div>
       <div class="composer">
         <textarea id="input" rows="1" placeholder="给 C 的专属 AI 助手发送消息…"></textarea>
         <button class="send" id="btnSend" title="发送">↑</button>
@@ -653,17 +659,8 @@
   function welcomeHtml(){
     return '' +
       '<div class="welcome">' +
-        '<h1>你好，今天想做点<em>什么</em>？</h1>' +
-        '<p>选个开始方式，或者直接在下面输入你的问题。</p>' +
-        '<div class="cards">' +
-          '<button class="card" data-act="chat"><div class="ic b">💬</div><b>开始对话</b><span>提问、写作、代码、翻译</span></button>' +
-          '<button class="card" data-act="image"><div class="ic p">🎨</div><b>生成图片</b><span>用一句话描述画面</span></button>' +
-          '<button class="card" data-act="video"><div class="ic g">🎬</div><b>生成视频</b><span>一句话生成短视频</span></button>' +
-          '<button class="card" data-act="web"><div class="ic p">🌐</div><b>做个网页 / 工具</b><span>直接生成可打开的成品</span></button>' +
-        '</div>' +
-        '<div class="chips">' +
-          SUGGESTIONS.map(function(t){ return '<button class="chip" data-prompt="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') +
-        '</div>' +
+        '<h1>你好，我是<em>C 的专属 AI 助手</em></h1>' +
+        '<p>在下方选择模型，直接开始对话、生图或生视频。</p>' +
       '</div>';
   }
 
@@ -683,35 +680,7 @@
   }
 
   function bindWelcome(root){
-    root.querySelectorAll('.card').forEach(function(c){
-      c.addEventListener('click', function(){
-        var act = c.getAttribute('data-act');
-        if (act === 'video') {
-          var vid = state.models.video[0];
-          if (vid) { setModel(vid); el.input.focus(); el.input.placeholder = '描述你想生成的视频画面…'; }
-          else { openSettings(); }
-          return;
-        }
-        if (act === 'image') {
-          var img = state.models.image[0];
-          if (img) { setModel(img); el.input.focus(); el.input.placeholder = '描述你想生成的画面…'; }
-          else { openSettings(); }
-        } else if (act === 'web') {
-          el.input.value = '帮我做一个可直接打开使用的网页：';
-          autoGrow();
-          el.input.focus();
-        } else {
-          el.input.focus();
-        }
-      });
-    });
-    root.querySelectorAll('.chip').forEach(function(ch){
-      ch.addEventListener('click', function(){
-        el.input.value = ch.getAttribute('data-prompt');
-        autoGrow();
-        el.input.focus();
-      });
-    });
+    /* 欢迎页已简化为纯提示，无卡片入口 */
   }
 
   function bubbleOf(m){
