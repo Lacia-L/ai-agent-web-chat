@@ -357,9 +357,32 @@
     .hint{display:none}
     .msg .av{flex:0 0 26px;width:26px;height:26px}
   }
+
+  .lock{display:none;position:fixed;inset:0;z-index:999;background:var(--bg);align-items:center;justify-content:center;padding:20px}
+  .lock.show{display:flex}
+  .lock-card{width:100%;max-width:340px;text-align:center}
+  .lock-logo{width:46px;height:46px;border-radius:14px;margin:0 auto 14px;background:linear-gradient(135deg,var(--brand),var(--brand-2));display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;color:#fff}
+  .lock-card h2{margin:0 0 6px;font-size:18px}
+  .lock-card p{margin:0 0 18px;color:var(--muted);font-size:13px}
+  .lock-card input{width:100%;padding:12px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--text);outline:none;font:14px/1 inherit;text-align:center;letter-spacing:2px}
+  .lock-card button{width:100%;margin-top:10px;padding:12px;border-radius:12px;border:none;background:linear-gradient(135deg,var(--brand),var(--brand-2));color:#fff;font-size:14px;cursor:pointer;font-family:inherit}
+  .lock-err{margin-top:10px;font-size:12px;color:#ff9b96;min-height:16px}
+  .lock-remember{margin-top:12px;font-size:11.5px;color:var(--muted-2)}
 </style>
 </head>
 <body>
+
+<div class="lock" id="lock">
+  <div class="lock-card">
+    <div class="lock-logo">C</div>
+    <h2>C 的专属 AI 助手</h2>
+    <p>此页面已加密，请输入访问口令</p>
+    <input id="lockPwd" type="password" placeholder="访问口令" autocomplete="off" />
+    <button id="lockBtn">进入</button>
+    <div class="lock-err" id="lockErr"></div>
+    <div class="lock-remember">本机验证通过后会记住，下次自动进入</div>
+  </div>
+</div>
 
 <div class="app">
   <!-- ===== 侧边栏 ===== -->
@@ -469,6 +492,7 @@
       模型名包含 image / dall-e / flux / seedream 等关键词时自动走生图接口，其余走对话接口。
       BaseURL 填 <b>xxx.com</b> 或 <b>xxx.com/v1</b> 都可以，会自动补齐。
     </div>
+    <button class="btn" id="btnForget" style="margin-top:12px">清除本机记住的口令（下次需重新输入）</button>
   </div>
 </div>
 
@@ -585,7 +609,11 @@
   }
 
   function saveCfg(){
-    try { localStorage.setItem(LS_CFG, JSON.stringify(state.cfg)); } catch(e){}
+    try {
+      var c = {};
+      for (var k in state.cfg) { if (k !== 'apiKey') c[k] = state.cfg[k]; }
+      localStorage.setItem(LS_CFG, JSON.stringify(c));
+    } catch(e){}
   }
   function saveSessions(){
     try {
@@ -1727,6 +1755,11 @@
 
     el.btnSettings.addEventListener('click', openSettings);
     el.btnSettings2.addEventListener('click', openSettings);
+    var bf = $('btnForget');
+    if (bf) bf.addEventListener('click', function(){
+      try { localStorage.removeItem(LS_UNLOCK); } catch(e){}
+      setCfgStatus('已清除，下次打开需重新输入口令', 'ok');
+    });
     el.btnSaveCfg.addEventListener('click', saveSettings);
     el.btnFetch.addEventListener('click', fetchModels);
 
@@ -1755,6 +1788,98 @@
 
     el.btnMenu.addEventListener('click', openSidebar);
     el.sbMask.addEventListener('click', closeSidebar);
+  }
+
+  /* ==================== 口令锁 ==================== */
+  var LOCK = { salt:'C9flTF4CKsNuaVFPpBAEzA==', iv:'uPt1/LsQeHrFx34U', data:'qEX3gMTYGteu4uuCkR0LBx2j89Ve7UxG/ZytRGcXsuCCOgYWDE3ZwIWJR+WokY+SQRzpfTxvRTFmWf877M7EMJaLFA==' };
+  var LS_UNLOCK = 'c.lock.unlock.v1';
+
+  function b64buf(b64){
+    var s = atob(b64), a = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+    return a;
+  }
+
+  function bufB64(buf){
+    var bytes = new Uint8Array(buf), str = '';
+    for (var i = 0; i < bytes.length; i++) str += String.fromCharCode(bytes[i]);
+    return btoa(str);
+  }
+
+  function deriveKeyByPwd(pwd){
+    if (!window.crypto || !window.crypto.subtle) {
+      return Promise.reject(new Error('当前环境不支持解密，请用 https 链接打开'));
+    }
+    var enc = new TextEncoder();
+    return crypto.subtle.importKey('raw', enc.encode(pwd), 'PBKDF2', false, ['deriveKey'])
+      .then(function(base){
+        return crypto.subtle.deriveKey(
+          { name:'PBKDF2', salt:b64buf(LOCK.salt), iterations:150000, hash:'SHA-256' },
+          base, { name:'AES-GCM', length:256 }, true, ['decrypt']
+        );
+      });
+  }
+
+  function decryptWith(k){
+    return crypto.subtle.decrypt({ name:'AES-GCM', iv:b64buf(LOCK.iv) }, k, b64buf(LOCK.data))
+      .then(function(pt){ return new TextDecoder().decode(pt); });
+  }
+
+  function enterApp(key){
+    window.__KEY = key;
+    var lock = $('lock');
+    if (lock && lock.parentNode) lock.parentNode.removeChild(lock);
+    boot();
+  }
+
+  function tryAutoUnlock(){
+    var saved = null;
+    try { saved = localStorage.getItem(LS_UNLOCK); } catch(e){}
+    if (!saved) return Promise.resolve(false);
+
+    return crypto.subtle.importKey('raw', b64buf(saved), 'AES-GCM', false, ['decrypt'])
+      .then(function(k){ return decryptWith(k); })
+      .then(function(key){ enterApp(key); return true; })
+      .catch(function(){
+        try { localStorage.removeItem(LS_UNLOCK); } catch(e){}
+        return false;
+      });
+  }
+
+  function startLocked(){
+    tryAutoUnlock().then(function(ok){ if (!ok) showLock(); });
+  }
+
+  function showLock(){
+    var lock = $('lock'), inp = $('lockPwd'), btn = $('lockBtn'), err = $('lockErr');
+    if (!lock) return;
+    lock.classList.add('show');
+
+    function tryUnlock(){
+      if (!inp.value) { err.textContent = '请输入口令'; return; }
+      err.textContent = '';
+      btn.disabled = true;
+      btn.textContent = '验证中…';
+
+      deriveKeyByPwd(inp.value)
+        .then(function(k){ return decryptWith(k).then(function(key){ return { k:k, key:key }; }); })
+        .then(function(r){
+          return crypto.subtle.exportKey('raw', r.k).then(function(raw){
+            try { localStorage.setItem(LS_UNLOCK, bufB64(raw)); } catch(e){}
+            enterApp(r.key);
+          });
+        })
+        .catch(function(e){
+          err.textContent = (e && /不支持解密/.test(e.message)) ? e.message : '口令不正确';
+          btn.disabled = false;
+          btn.textContent = '进入';
+          inp.select();
+        });
+    }
+
+    btn.addEventListener('click', tryUnlock);
+    inp.addEventListener('keydown', function(e){ if (e.key === 'Enter') tryUnlock(); });
+    setTimeout(function(){ inp.focus(); }, 120);
   }
 
   /* ==================== 启动 ==================== */
@@ -1811,9 +1936,10 @@
     } catch(err){}
   }
 
-  function init(){
+  function boot(){
     guard();
     load();
+    if (window.__KEY) state.cfg.apiKey = window.__KEY;
     updateModelUI();
     renderSessions();
     renderStream();
@@ -1824,7 +1950,8 @@
   }
 
   initTheme();
-  init();
+  if (LOCK.data && LOCK.data !== '__DATA__') startLocked();
+  else boot();
 })();
 </script>
 </body>
