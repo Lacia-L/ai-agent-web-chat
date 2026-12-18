@@ -166,7 +166,7 @@
     -webkit-background-clip:text;background-clip:text;color:transparent;
   }
   .welcome p{color:var(--muted);margin:0 0 22px;font-size:13.5px}
-  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+  .cards{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
   .card{
     background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);
     padding:14px;cursor:pointer;transition:.18s;text-align:left;color:var(--text);font-family:inherit;
@@ -220,7 +220,10 @@
   }
   .msg.me .bubble code{background:rgba(255,255,255,.18)}
   .gen-img{display:block;max-width:100%;border-radius:12px;border:1px solid var(--line);margin-bottom:8px}
-  .meta-row{display:flex;align-items:center;gap:10px;margin-top:8px}
+  .meta-row{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .meta-row .sep{width:1px;height:11px;background:var(--line)}
+  .gen-video{display:block;width:100%;max-width:420px;border-radius:12px;border:1px solid var(--line);background:#000}
+  .progress{font-size:12.5px;color:var(--muted);margin-top:6px}
   .copy{
     border:none;background:none;color:var(--muted-2);font-size:11.5px;cursor:pointer;padding:0;font-family:inherit;
   }
@@ -327,7 +330,7 @@
     .sb-mask.show{display:block}
     .stream{padding-top:14px}
     .stream-inner{padding:0 14px}
-    .cards{grid-template-columns:1fr 1fr}
+    .cards{grid-template-columns:1fr}
     .welcome h1{font-size:22px}
     .composer-wrap{padding:8px 12px 12px}
     .hint{display:none}
@@ -413,6 +416,22 @@
       </select>
     </div>
     <div class="fld">
+      <label>视频尺寸 / 时长（选中视频模型时生效）</label>
+      <div style="display:flex;gap:8px">
+        <select id="cfgVSize" style="flex:2">
+          <option value="1280x720">1280×720 横屏</option>
+          <option value="720x1280">720×1280 竖屏</option>
+          <option value="1792x1024">1792×1024 宽屏</option>
+          <option value="1024x1792">1024×1792 长竖屏</option>
+        </select>
+        <select id="cfgVSec" style="flex:1">
+          <option value="4">4 秒</option>
+          <option value="8">8 秒</option>
+          <option value="12">12 秒</option>
+        </select>
+      </div>
+    </div>
+    <div class="fld">
       <label>System Prompt</label>
       <textarea id="cfgSystem" placeholder="给模型的系统设定"></textarea>
     </div>
@@ -441,12 +460,14 @@
 
   var DEFAULT_CHAT = ['gpt-4o-mini','gpt-4o','gpt-4.1','claude-sonnet-4-20250514','deepseek-chat','deepseek-reasoner','qwen-plus','glm-4-plus'];
   var DEFAULT_IMAGE = ['gpt-image-1','dall-e-3','flux-1.1-pro','seedream-3.0'];
+  var DEFAULT_VIDEO = ['sora-2','sora-2-pro','veo-3','kling-v2','seedance-1.0-pro'];
+  var VIDEO_HINTS = ['sora','veo','kling','runway','hailuo','seedance','vidu','wan-','t2v','i2v','video','pika','luma'];
   var IMAGE_HINTS = ['image','dall-e','dalle','flux','stable-diffusion','sd3','sdxl','midjourney','mj','imagen','seedream','kolors','janus','photon'];
 
   /* ==================== 状态 ==================== */
   var state = {
-    cfg: { baseUrl:'https://www.dmxapi.com/v1', apiKey:'', model:'gpt-4o-mini', size:'1024x1024', system:'你是一个乐于助人的中文 AI 助手，回答简洁准确。' },
-    models: { chat: DEFAULT_CHAT.slice(), image: DEFAULT_IMAGE.slice() },
+    cfg: { baseUrl:'https://www.dmxapi.com/v1', apiKey:'', model:'gpt-4o-mini', size:'1024x1024', vsize:'1280x720', vsec:'8', system:'你是一个乐于助人的中文 AI 助手，回答简洁准确。' },
+    models: { chat: DEFAULT_CHAT.slice(), image: DEFAULT_IMAGE.slice(), video: DEFAULT_VIDEO.slice() },
     sessions: [],      // [{id,title,messages:[],updatedAt}]
     current: null,     // 当前 session id
     busy: false
@@ -463,6 +484,7 @@
     picker: $('picker'), modelPill: $('modelPill'), modelName: $('modelName'), modelBadge: $('modelBadge'),
     overlay: $('overlay'), cfgBase: $('cfgBase'), cfgKey: $('cfgKey'), cfgModel: $('cfgModel'),
     cfgSize: $('cfgSize'), cfgSystem: $('cfgSystem'), cfgStatus: $('cfgStatus'),
+    cfgVSize: $('cfgVSize'), cfgVSec: $('cfgVSec'),
     btnSaveCfg: $('btnSaveCfg'), btnFetch: $('btnFetch'),
     pip: $('pip'), keyText: $('keyText')
   };
@@ -495,6 +517,14 @@
     if (!/^https?:\/\//i.test(b)) b = 'https://' + b;
     if (!/\/v\d+$/i.test(b)) b += '/v1';
     return b + ep;
+  }
+
+  function isVideoModel(id){
+    var s = String(id || '').toLowerCase();
+    // 名字里带 image / banana 的一律当图片，避免 sora_image 这类被误判成视频
+    if (s.indexOf('image') !== -1 || s.indexOf('banana') !== -1) return false;
+    for (var i = 0; i < VIDEO_HINTS.length; i++) { if (s.indexOf(VIDEO_HINTS[i]) !== -1) return true; }
+    return false;
   }
 
   function isImageModel(id){
@@ -612,7 +642,8 @@
         '<div class="cards">' +
           '<button class="card" data-act="chat"><div class="ic b">💬</div><b>开始对话</b><span>提问、写作、代码、翻译</span></button>' +
           '<button class="card" data-act="image"><div class="ic p">🎨</div><b>生成图片</b><span>用一句话描述画面</span></button>' +
-          '<button class="card" data-act="prompt"><div class="ic g">⚡</div><b>快捷示例</b><span>看看它能做什么</span></button>' +
+          '<button class="card" data-act="video"><div class="ic g">🎬</div><b>生成视频</b><span>一句话生成短视频</span></button>' +
+          '<button class="card" data-act="prompt"><div class="ic b">⚡</div><b>快捷示例</b><span>看看它能做什么</span></button>' +
         '</div>' +
         '<div class="chips">' +
           SUGGESTIONS.map(function(t){ return '<button class="chip" data-prompt="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') +
@@ -639,6 +670,12 @@
     root.querySelectorAll('.card').forEach(function(c){
       c.addEventListener('click', function(){
         var act = c.getAttribute('data-act');
+        if (act === 'video') {
+          var vid = state.models.video[0];
+          if (vid) { setModel(vid); el.input.focus(); el.input.placeholder = '描述你想生成的视频画面…'; }
+          else { openSettings(); }
+          return;
+        }
         if (act === 'image') {
           var img = state.models.image[0];
           if (img) { setModel(img); el.input.focus(); el.input.placeholder = '描述你想生成的画面…'; }
@@ -697,6 +734,29 @@
         }
       }
       content.appendChild(b);
+    } else if (m.type === 'video') {
+      var vb = document.createElement('div');
+      vb.className = 'bubble';
+      if (m.loading) {
+        vb.innerHTML = '<div class="thinking">正在生成视频<i></i><i></i><i></i></div>' +
+          (m.progress ? '<div class="progress">' + esc(m.progress) + '</div>' : '');
+      } else {
+        var vd = document.createElement('video');
+        vd.className = 'gen-video';
+        vd.src = m.videoUrl;
+        vd.controls = true;
+        vd.setAttribute('playsinline', '');
+        vd.preload = 'metadata';
+        vb.appendChild(vd);
+        if (m.content) {
+          var vn = document.createElement('div');
+          vn.className = 'hint';
+          vn.style.marginTop = '8px';
+          vn.textContent = m.content;
+          vb.appendChild(vn);
+        }
+      }
+      content.appendChild(vb);
     } else if (m.type === 'error') {
       var e = document.createElement('div');
       e.className = 'bubble err';
@@ -720,6 +780,20 @@
           setTimeout(function(){ cp.textContent = '复制'; }, 1200);
         });
         row.appendChild(cp);
+
+        var sep = document.createElement('span');
+        sep.className = 'sep';
+        row.appendChild(sep);
+
+        [['TXT', 'txt'], ['Word', 'doc'], ['PDF', 'pdf']].forEach(function(k){
+          var btn = document.createElement('button');
+          btn.className = 'copy';
+          btn.textContent = k[0];
+          btn.title = '导出为 ' + k[0];
+          btn.addEventListener('click', function(){ exportAs(k[1], m.content); });
+          row.appendChild(btn);
+        });
+
         content.appendChild(row);
       }
     }
@@ -748,11 +822,13 @@
 
   function updateModelUI(){
     el.modelName.textContent = state.cfg.model || '未选择模型';
-    el.modelBadge.textContent = isImageModel(state.cfg.model) ? '生图' : '对话';
+    el.modelBadge.textContent = isVideoModel(state.cfg.model) ? '视频' : (isImageModel(state.cfg.model) ? '生图' : '对话');
     var ok = !!(state.cfg.baseUrl && state.cfg.apiKey);
     el.pip.className = 'pip' + (ok ? ' on' : '');
     el.keyText.textContent = ok ? '已配置 · ' + (state.cfg.apiKey.slice(0,3) + '••••' + state.cfg.apiKey.slice(-4)) : '未配置 Key';
-    el.input.placeholder = isImageModel(state.cfg.model) ? '描述你想生成的画面…' : '给 C 的专属 AI 助手发送消息…';
+    el.input.placeholder = isVideoModel(state.cfg.model)
+      ? '描述你想生成的视频画面…'
+      : (isImageModel(state.cfg.model) ? '描述你想生成的画面…' : '给 C 的专属 AI 助手发送消息…');
   }
 
   var pkKeyword = '';
@@ -760,7 +836,8 @@
   function renderPicker(){
     var p = el.picker;
     var html = '';
-    html += '<div class="pk-search"><input id="pkSearch" type="text" placeholder="搜索模型（共 ' + (state.models.chat.length + state.models.image.length) + ' 个）" /></div>';
+    html += '<div class="pk-search"><input id="pkSearch" type="text" placeholder="搜索模型（共 ' +
+      (state.models.chat.length + state.models.image.length + state.models.video.length) + ' 个）" /></div>';
     html += '<div class="grp">对话模型 · ' + state.models.chat.length + '</div>';
     if (!state.models.chat.length) html += '<div class="opt"><span>（无）</span></div>';
     state.models.chat.forEach(function(id){
@@ -770,6 +847,11 @@
     if (!state.models.image.length) html += '<div class="opt"><span>（无）</span></div>';
     state.models.image.forEach(function(id){
       html += '<div class="opt' + (id === state.cfg.model ? ' sel' : '') + '" data-m="' + esc(id) + '"><span>' + esc(id) + '</span><span class="tag">出图</span></div>';
+    });
+    html += '<div class="grp">视频模型 · ' + state.models.video.length + '</div>';
+    if (!state.models.video.length) html += '<div class="opt"><span>（无）</span></div>';
+    state.models.video.forEach(function(id){
+      html += '<div class="opt' + (id === state.cfg.model ? ' sel' : '') + '" data-m="' + esc(id) + '"><span>' + esc(id) + '</span><span class="tag">视频</span></div>';
     });
     html += '<div class="acts"><button id="pkFetch">拉取模型列表</button><button id="pkSet">API 设置</button></div>';
     p.innerHTML = html;
@@ -811,6 +893,8 @@
     el.cfgKey.value = state.cfg.apiKey;
     el.cfgSystem.value = state.cfg.system;
     el.cfgSize.value = state.cfg.size;
+    el.cfgVSize.value = state.cfg.vsize || '1280x720';
+    el.cfgVSec.value = state.cfg.vsec || '8';
     fillCfgModelSelect();
     setCfgStatus('');
     el.overlay.classList.add('show');
@@ -828,9 +912,12 @@
     state.models.chat.forEach(function(id){ g1.appendChild(optOf(id)); });
     var g2 = document.createElement('optgroup'); g2.label = '生图模型';
     state.models.image.forEach(function(id){ g2.appendChild(optOf(id)); });
+    var g4 = document.createElement('optgroup'); g4.label = '视频模型';
+    state.models.video.forEach(function(id){ g4.appendChild(optOf(id)); });
     sel.appendChild(g1);
     sel.appendChild(g2);
-    var all = state.models.chat.concat(state.models.image);
+    sel.appendChild(g4);
+    var all = state.models.chat.concat(state.models.image).concat(state.models.video);
     if (state.cfg.model && all.indexOf(state.cfg.model) === -1) {
       var g3 = document.createElement('optgroup'); g3.label = '当前使用';
       g3.appendChild(optOf(state.cfg.model));
@@ -850,6 +937,8 @@
     state.cfg.apiKey = el.cfgKey.value.trim();
     state.cfg.model = el.cfgModel.value || state.cfg.model;
     state.cfg.size = el.cfgSize.value;
+    state.cfg.vsize = el.cfgVSize.value;
+    state.cfg.vsec = el.cfgVSec.value;
     state.cfg.system = el.cfgSystem.value;
     saveCfg();
     updateModelUI();
@@ -867,8 +956,15 @@
           if (!d || !Array.isArray(d.data)) throw new Error('返回格式异常：' + t.slice(0,200));
           var ids = d.data.map(function(m){ return m.id; }).filter(Boolean).sort();
           if (!ids.length) throw new Error('上游没有返回模型');
-          state.models.chat = ids.filter(function(id){ return !isImageModel(id); });
-          state.models.image = ids.filter(function(id){ return isImageModel(id); });
+          var chat = [], img = [], vid = [];
+          ids.forEach(function(id){
+            if (isVideoModel(id)) vid.push(id);
+            else if (isImageModel(id)) img.push(id);
+            else chat.push(id);
+          });
+          state.models.chat = chat;
+          state.models.image = img;
+          state.models.video = vid;
           renderPicker();
           return ids.length;
         });
@@ -883,7 +979,8 @@
     loadModels(base, key)
       .then(function(n){
         fillCfgModelSelect();
-        setCfgStatus('已拉取 ' + n + ' 个模型（对话 ' + state.models.chat.length + ' / 生图 ' + state.models.image.length + '）', 'ok');
+        setCfgStatus('已拉取 ' + n + ' 个模型（对话 ' + state.models.chat.length +
+          ' / 生图 ' + state.models.image.length + ' / 视频 ' + state.models.video.length + '）', 'ok');
       })
       .catch(function(e){ setCfgStatus(friendly(e), 'bad'); });
   }
@@ -936,7 +1033,9 @@
     saveSessions();
 
     setBusy(true);
-    var job = isImageModel(state.cfg.model) ? sendImage(s, text) : sendChat(s);
+    var job = isVideoModel(state.cfg.model)
+      ? sendVideo(s, text)
+      : (isImageModel(state.cfg.model) ? sendImage(s, text) : sendChat(s));
     job.then(function(){
       setBusy(false);
       saveSessions();
@@ -1031,6 +1130,184 @@
       }
       return pump();
     });
+  }
+
+  /* ---------- 视频生成：POST /videos -> 轮询 GET /videos/{id} ---------- */
+  function sendVideo(s, prompt){
+    var ph = { id: uid(), role:'assistant', type:'video', loading:true, videoUrl:'', content:'', progress:'提交任务中…' };
+    s.messages.push(ph);
+    renderStream();
+
+    var base = state.cfg.baseUrl, key = state.cfg.apiKey, model = state.cfg.model;
+
+    var fd = new FormData();
+    fd.append('model', model);
+    fd.append('prompt', prompt);
+    fd.append('seconds', String(state.cfg.vsec || '8'));
+    fd.append('size', state.cfg.vsize || '1280x720');
+
+    function repaint(){
+      var node = el.stream.querySelector('[data-id="' + ph.id + '"] .bubble');
+      if (node) {
+        node.innerHTML = '<div class="thinking">正在生成视频<i></i><i></i><i></i></div>' +
+          '<div class="progress">' + esc(ph.progress || '') + '</div>';
+      }
+    }
+
+    function postJson(){
+      return fetch(buildUrl(base, '/videos'), {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: model, prompt: prompt, seconds: String(state.cfg.vsec || '8'), size: state.cfg.vsize || '1280x720' })
+      });
+    }
+
+    return fetch(buildUrl(base, '/videos'), {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + key },
+      body: fd
+    }).then(function(r){
+      // multipart 不被接受时，用 JSON 再试一次
+      if (r.status === 400 || r.status === 415) return postJson();
+      return r;
+    }).then(function(r){
+      return r.text().then(function(t){
+        var d; try { d = JSON.parse(t); } catch(e){ d = null; }
+        if (!r.ok) throw new Error('上游返回 ' + r.status + '：' + t.slice(0, 400));
+        if (!d) throw new Error('返回不是 JSON：' + t.slice(0, 200));
+
+        // 有的中转直接返回成品
+        var direct = pickVideoUrl(d);
+        if (direct) return { url: direct };
+
+        var id = d.id || d.task_id || d.data && d.data.id;
+        if (!id) throw new Error('没有拿到任务 ID：' + JSON.stringify(d).slice(0, 300));
+
+        ph.progress = '任务已提交，等待生成…';
+        repaint();
+        return pollVideo(id, ph, repaint);
+      });
+    }).then(function(res){
+      ph.loading = false;
+      ph.videoUrl = res.url;
+      ph.content = '模型：' + model;
+      renderStream();
+    });
+  }
+
+  function pickVideoUrl(d){
+    if (!d) return '';
+    if (typeof d.url === 'string' && d.url) return d.url;
+    if (d.video_url) return d.video_url;
+    if (Array.isArray(d.data) && d.data[0] && (d.data[0].url || d.data[0].video_url)) {
+      return d.data[0].url || d.data[0].video_url;
+    }
+    if (d.output && d.output[0] && d.output[0].url) return d.output[0].url;
+    return '';
+  }
+
+  function pollVideo(id, ph, repaint){
+    var base = state.cfg.baseUrl, key = state.cfg.apiKey;
+    var tries = 0, maxTries = 90;   // 90 * 5s ≈ 7.5 分钟
+
+    return new Promise(function(resolve, reject){
+      function tick(){
+        tries++;
+        fetch(buildUrl(base, '/videos/' + encodeURIComponent(id)), {
+          headers: { 'Authorization': 'Bearer ' + key }
+        }).then(function(r){
+          return r.text().then(function(t){
+            var d; try { d = JSON.parse(t); } catch(e){ d = null; }
+            if (!r.ok) throw new Error('查询失败 ' + r.status + '：' + t.slice(0, 300));
+            if (!d) throw new Error('查询返回异常：' + t.slice(0, 200));
+
+            var status = (d.status || d.state || '').toLowerCase();
+            var url = pickVideoUrl(d);
+
+            if (url && (!status || status === 'completed' || status === 'succeeded' || status === 'success')) {
+              return resolve({ url: url });
+            }
+            if (status === 'failed' || status === 'error') {
+              throw new Error('生成失败：' + (d.error && d.error.message ? d.error.message : JSON.stringify(d).slice(0, 300)));
+            }
+            if (status === 'completed' || status === 'succeeded') {
+              return downloadVideoContent(id).then(function(blobUrl){ resolve({ url: blobUrl }); });
+            }
+
+            ph.progress = '生成中…（' + (d.progress != null ? d.progress + '% · ' : '') + (tries * 5) + ' 秒）';
+            repaint();
+
+            if (tries >= maxTries) return reject(new Error('等待超时，视频可能仍在生成，可稍后重试'));
+            setTimeout(tick, 5000);
+          });
+        }).catch(function(e){ reject(e); });
+      }
+      tick();
+    });
+  }
+
+  /** 成品需要鉴权下载时，取回二进制并转成本地 blob 地址 */
+  function downloadVideoContent(id){
+    var base = state.cfg.baseUrl, key = state.cfg.apiKey;
+    return fetch(buildUrl(base, '/videos/' + encodeURIComponent(id) + '/content'), {
+      headers: { 'Authorization': 'Bearer ' + key }
+    }).then(function(r){
+      if (!r.ok) throw new Error('下载视频失败 ' + r.status);
+      return r.blob();
+    }).then(function(blob){ return URL.createObjectURL(blob); });
+  }
+
+  /* ---------- 导出 TXT / Word / PDF ---------- */
+  function downloadBlob(blob, filename){
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+
+  function exportTitle(text){
+    var t = (text || '').replace(/[#*`>\n\r]/g, ' ').trim().slice(0, 18);
+    return t || '对话记录';
+  }
+
+  function exportAs(kind, text){
+    var title = exportTitle(text);
+    var body = md(text);
+
+    if (kind === 'txt') {
+      downloadBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), title + '.txt');
+      return;
+    }
+
+    if (kind === 'doc') {
+      var html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" ' +
+        'xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
+        '<head><meta charset="utf-8"><title>' + esc(title) + '</title>' +
+        '<style>body{font-family:"Microsoft YaHei",SimSun;font-size:11pt;line-height:1.75}' +
+        'pre{background:#f5f6f8;padding:10px;border-radius:6px;font-family:Consolas,monospace;font-size:9.5pt}' +
+        'code{background:#f0f2f5;padding:1px 4px;border-radius:3px}</style></head>' +
+        '<body>' + body + '</body></html>';
+      downloadBlob(new Blob(['\ufeff' + html], { type: 'application/msword' }), title + '.doc');
+      return;
+    }
+
+    if (kind === 'pdf') {
+      var w = window.open('', '_blank');
+      if (!w) { alert('浏览器拦截了新窗口，请允许弹窗后重试'); return; }
+      w.document.open();
+      w.document.write('<html><head><meta charset="utf-8"><title>' + esc(title) + '</title>' +
+        '<style>body{font-family:"Microsoft YaHei",-apple-system,sans-serif;font-size:14px;line-height:1.8;' +
+        'padding:28px;max-width:760px;margin:0 auto;color:#111}' +
+        'pre{background:#f5f6f8;padding:12px;border-radius:8px;white-space:pre-wrap;font-family:Consolas,monospace;font-size:12.5px}' +
+        'code{background:#f0f2f5;padding:1px 4px;border-radius:4px}</style></head><body>' +
+        body + '</body></html>');
+      w.document.close();
+      w.focus();
+      setTimeout(function(){ try { w.print(); } catch(e){} }, 400);
+      return;
+    }
   }
 
   function sendImage(s, prompt){
